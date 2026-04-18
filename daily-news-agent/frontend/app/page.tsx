@@ -349,32 +349,49 @@ export default function Home() {
               <h2 className="text-lg font-semibold text-gray-800 mb-3">推送通道</h2>
               <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 space-y-3">
 
+                {/* PushPlus */}
+                <div className="border-2 border-blue-200 rounded-lg p-4 bg-blue-50">
+                  <div className="flex items-start gap-3">
+                    <input type="radio" name="push_channel" value="pushplus" defaultChecked
+                      className="mt-1" />
+                    <div className="flex-1">
+                      <div className="font-medium text-blue-800">✅ PushPlus 微信推送（推荐）</div>
+                      <div className="text-xs text-blue-600 mt-0.5">免费、扫码绑定微信、5分钟配置完成</div>
+                    </div>
+                  </div>
+                  <div className="mt-3 ml-7">
+                    <label className="block text-xs font-medium text-blue-700 mb-1">PushPlus Token</label>
+                    <input type="text" placeholder="登录 pushplus.plus → 复制你的 Token"
+                      className="w-full border border-blue-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      onChange={e => {
+                        // 用户在 .env 里配置
+                      }} />
+                    <div className="mt-2 text-xs text-blue-600 space-y-1">
+                      <div><strong>配置步骤（3分钟）：</strong></div>
+                      <div>1. 打开 <a href="https://www.pushplus.plus" target="_blank"
+                        className="text-blue-700 underline font-medium">pushplus.plus</a> 注册账号（免费）</div>
+                      <div>2. 微信搜索关注 <strong>「pushplus推送加」</strong> 公众号</div>
+                      <div>3. 登录后进入「<strong>一对一消息</strong>」→ 复制 Token</div>
+                      <div>4. 把 Token 填入配置，保存后即可推送</div>
+                    </div>
+                  </div>
+                </div>
+
                 {/* Server酱 */}
                 <div className="border border-gray-100 rounded-lg p-4 hover:bg-gray-50">
                   <div className="flex items-start gap-3">
-                    <input type="radio" name="push_channel" value="serverchan" defaultChecked
-                      onChange={() => {}}
+                    <input type="radio" name="push_channel" value="serverchan"
                       className="mt-1" />
                     <div className="flex-1">
-                      <div className="font-medium text-gray-800">📱 Server酱推送（推荐）</div>
-                      <div className="text-xs text-gray-500 mt-0.5">免费、推送至微信，5分钟配置完成</div>
+                      <div className="font-medium text-gray-800">📱 Server酱推送</div>
+                      <div className="text-xs text-gray-500 mt-0.5">免费、推送至微信（serverchan.fun）</div>
                     </div>
                   </div>
                   <div className="mt-3 ml-7">
                     <label className="block text-xs font-medium text-gray-600 mb-1">SendKey</label>
                     <input type="text" placeholder="登录 serverchan.fun → 推送管理 → 获取 SCKEY"
                       className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      id="sckey_input"
-                      onChange={e => {
-                        // 用户在 .env 里配置，本地只提示
-                      }} />
-                    <div className="mt-2 text-xs text-gray-400 space-y-1">
-                      <div><strong>配置步骤：</strong></div>
-                      <div>1. 打开 <a href="https://serverchan.fun" target="_blank"
-                        className="text-blue-600 underline">serverchan.fun</a>（免费注册）</div>
-                      <div>2. 登录后进入「<strong>推送管理</strong>」→ 绑定微信</div>
-                      <div>3. 复制 <strong>SCKEY</strong>，填入下方环境变量</div>
-                    </div>
+                      onChange={e => {}} />
                   </div>
                 </div>
 
@@ -406,9 +423,10 @@ export default function Home() {
             {/* 环境变量配置说明 */}
             <div className="bg-gray-900 rounded-xl p-4 text-sm font-mono text-gray-100 space-y-1">
               <div className="text-gray-400 text-xs mb-2">// backend/.env 配置</div>
-              <div><span className="text-green-400">PUSH_CHANNEL</span>=serverchan</div>
-              <div><span className="text-green-400">SERVERCHAN_SCKEY</span>=你的SCKEY</div>
-              <div className="text-gray-500 text-xs mt-2">// 可选：SiliconFlow LLM 分析</div>
+              <div><span className="text-green-400">PUSH_CHANNEL</span>=pushplus</div>
+              <div><span className="text-green-400">PUSHPLUS_TOKEN</span>=你的Token</div>
+              <div><span className="text-gray-500 text-xs">// 备选：serverchan / feishu / email</span></div>
+              <div className="text-gray-500 text-xs mt-2">// LLM分析（可选，默认关闭）</div>
               <div><span className="text-green-400">SILICONFLOW_API_KEY</span>=sk-xxx</div>
             </div>
 

@@ -35,6 +35,8 @@ export default function Home() {
   const [tab, setTab] = useState<'today' | 'history' | 'settings'>('today')
   const [pushMsg, setPushMsg] = useState('')
   const [examType, setExamType] = useState('国考')
+  const [feishuWebhook, setFeishuWebhook] = useState('')
+  const [pushChannel, setPushChannel] = useState('pushplus')
   const [streamStage, setStreamStage] = useState<Stage | null>(null)
   const [progress, setProgress] = useState(0)
 
@@ -97,7 +99,18 @@ export default function Home() {
     setLoading(true)
     setPushMsg('')
     try {
-      const r = await fetch(`${API}/api/push`, { method: 'POST' })
+      // 直接用当前 state（已保存的值）
+      const channel = pushChannel
+      // 飞书 webhook 也从 state 取（已保存的）
+      const webhook = feishuWebhook
+
+      const params = new URLSearchParams()
+      params.set('push_channel', channel)
+      if (channel === 'feishu' && webhook) {
+        params.set('feishu_webhook', webhook)
+      }
+
+      const r = await fetch(`${API}/api/push?${params}`, { method: 'POST' })
       const d = await r.json()
       setPushMsg(d.message || (d.pushed ? '✅ 推送成功' : '⚠️ 推送失败'))
     } catch {
@@ -107,6 +120,18 @@ export default function Home() {
   }
 
   useEffect(() => { fetchDigest(); fetchHistory() }, [])
+
+  // 加载持久化的设置
+  useEffect(() => {
+    fetch(`${API}/api/prefs`)
+      .then(r => r.json())
+      .then(d => {
+        if (d.feishu_webhook) setFeishuWebhook(d.feishu_webhook)
+        if (d.exam_type) setExamType(d.exam_type)
+        if (d.push_channel) setPushChannel(d.push_channel)
+      })
+      .catch(() => {})
+  }, [])
 
   const tagColor = (tag: string) => {
     if (tag === '高频考点') return 'bg-red-100 text-red-700'
@@ -350,69 +375,98 @@ export default function Home() {
               <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 space-y-3">
 
                 {/* PushPlus */}
-                <div className="border-2 border-blue-200 rounded-lg p-4 bg-blue-50">
+                <div className={`rounded-lg p-4 ${pushChannel === 'pushplus' ? 'border-2 border-blue-400 bg-blue-50' : 'border border-gray-100 hover:bg-gray-50'}`}>
                   <div className="flex items-start gap-3">
-                    <input type="radio" name="push_channel" value="pushplus" defaultChecked
+                    <input type="radio" name="push_channel" value="pushplus"
+                      checked={pushChannel === 'pushplus'}
+                      onChange={e => setPushChannel(e.target.value)}
                       className="mt-1" />
                     <div className="flex-1">
-                      <div className="font-medium text-blue-800">✅ PushPlus 微信推送（推荐）</div>
-                      <div className="text-xs text-blue-600 mt-0.5">免费、扫码绑定微信、5分钟配置完成</div>
+                      <div className={`font-medium ${pushChannel === 'pushplus' ? 'text-blue-800' : 'text-gray-800'}`}>✅ PushPlus 微信推送（推荐）</div>
+                      <div className={`text-xs mt-0.5 ${pushChannel === 'pushplus' ? 'text-blue-600' : 'text-gray-500'}`}>免费、扫码绑定微信、5分钟配置完成</div>
                     </div>
                   </div>
-                  <div className="mt-3 ml-7">
-                    <label className="block text-xs font-medium text-blue-700 mb-1">PushPlus Token</label>
-                    <input type="text" placeholder="登录 pushplus.plus → 复制你的 Token"
-                      className="w-full border border-blue-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      onChange={e => {
-                        // 用户在 .env 里配置
-                      }} />
-                    <div className="mt-2 text-xs text-blue-600 space-y-1">
-                      <div><strong>配置步骤（3分钟）：</strong></div>
-                      <div>1. 打开 <a href="https://www.pushplus.plus" target="_blank"
-                        className="text-blue-700 underline font-medium">pushplus.plus</a> 注册账号（免费）</div>
-                      <div>2. 微信搜索关注 <strong>「pushplus推送加」</strong> 公众号</div>
-                      <div>3. 登录后进入「<strong>一对一消息</strong>」→ 复制 Token</div>
-                      <div>4. 把 Token 填入配置，保存后即可推送</div>
+                  {pushChannel === 'pushplus' && (
+                    <div className="mt-3 ml-7">
+                      <label className="block text-xs font-medium text-blue-700 mb-1">PushPlus Token</label>
+                      <input type="text" placeholder="登录 pushplus.plus → 复制你的 Token"
+                        className="w-full border border-blue-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                      <div className="mt-2 text-xs text-blue-600 space-y-1">
+                        <div><strong>配置步骤（3分钟）：</strong></div>
+                        <div>1. 打开 <a href="https://www.pushplus.plus" target="_blank"
+                          className="text-blue-700 underline font-medium">pushplus.plus</a> 注册账号（免费）</div>
+                        <div>2. 微信搜索关注 <strong>「pushplus推送加」</strong> 公众号</div>
+                        <div>3. 登录后进入「<strong>一对一消息</strong>」→ 复制 Token</div>
+                        <div>4. 把 Token 填入配置，保存后即可推送</div>
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </div>
 
                 {/* Server酱 */}
-                <div className="border border-gray-100 rounded-lg p-4 hover:bg-gray-50">
+                <div className={`rounded-lg p-4 ${pushChannel === 'serverchan' ? 'border-2 border-blue-400 bg-blue-50' : 'border border-gray-100 hover:bg-gray-50'}`}>
                   <div className="flex items-start gap-3">
                     <input type="radio" name="push_channel" value="serverchan"
+                      checked={pushChannel === 'serverchan'}
+                      onChange={e => setPushChannel(e.target.value)}
                       className="mt-1" />
                     <div className="flex-1">
-                      <div className="font-medium text-gray-800">📱 Server酱推送</div>
-                      <div className="text-xs text-gray-500 mt-0.5">免费、推送至微信（serverchan.fun）</div>
+                      <div className={`font-medium ${pushChannel === 'serverchan' ? 'text-blue-800' : 'text-gray-800'}`}>📱 Server酱推送</div>
+                      <div className={`text-xs mt-0.5 ${pushChannel === 'serverchan' ? 'text-blue-600' : 'text-gray-500'}`}>免费、推送至微信（serverchan.fun）</div>
                     </div>
                   </div>
-                  <div className="mt-3 ml-7">
-                    <label className="block text-xs font-medium text-gray-600 mb-1">SendKey</label>
-                    <input type="text" placeholder="登录 serverchan.fun → 推送管理 → 获取 SCKEY"
-                      className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      onChange={e => {}} />
-                  </div>
+                  {pushChannel === 'serverchan' && (
+                    <div className="mt-3 ml-7">
+                      <label className="block text-xs font-medium text-blue-700 mb-1">SendKey</label>
+                      <input type="text" placeholder="登录 serverchan.fun → 推送管理 → 获取 SCKEY"
+                        className="w-full border border-blue-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                    </div>
+                  )}
                 </div>
 
                 {/* 飞书 */}
-                <div className="border border-gray-100 rounded-lg p-4 hover:bg-gray-50">
+                <div className={`rounded-lg p-4 ${pushChannel === 'feishu' ? 'border-2 border-blue-400 bg-blue-50' : 'border border-gray-100 hover:bg-gray-50'}`}>
                   <div className="flex items-start gap-3">
-                    <input type="radio" name="push_channel" value="feishu" className="mt-1" />
+                    <input type="radio" name="push_channel" value="feishu"
+                      checked={pushChannel === 'feishu'}
+                      onChange={e => setPushChannel(e.target.value)}
+                      className="mt-1" />
                     <div className="flex-1">
-                      <div className="font-medium text-gray-800">💬 飞书 Webhook</div>
-                      <div className="text-xs text-gray-500 mt-0.5">在飞书群添加自定义机器人，配置 Webhook 地址</div>
+                      <div className={`font-medium ${pushChannel === 'feishu' ? 'text-blue-800' : 'text-gray-800'}`}>💬 飞书 Webhook</div>
+                      <div className={`text-xs mt-0.5 ${pushChannel === 'feishu' ? 'text-blue-600' : 'text-gray-500'}`}>在飞书群添加自定义机器人，配置 Webhook 地址推送</div>
                     </div>
                   </div>
+                  {pushChannel === 'feishu' && (
+                    <div className="mt-3 ml-7">
+                      <label className="block text-xs font-medium text-blue-700 mb-1">飞书 Webhook 地址</label>
+                      <input
+                        id="feishu_webhook_input"
+                        type="text"
+                        value={feishuWebhook}
+                        onChange={e => setFeishuWebhook(e.target.value)}
+                        placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/xxx"
+                        className="w-full border border-blue-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                      <div className="mt-2 text-xs text-blue-600 space-y-1">
+                        <div><strong>配置步骤：</strong></div>
+                        <div>1. 打开飞书群 → 点击群设置（右上角「...」）</div>
+                        <div>2. → <strong>智能群助手</strong> → 添加机器人</div>
+                        <div>3. → <strong>自定义机器人</strong>（Webhook）→ 复制地址</div>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* 邮件 */}
-                <div className="border border-gray-100 rounded-lg p-4 hover:bg-gray-50">
+                <div className={`rounded-lg p-4 ${pushChannel === 'email' ? 'border-2 border-blue-400 bg-blue-50' : 'border border-gray-100 hover:bg-gray-50'}`}>
                   <div className="flex items-start gap-3">
-                    <input type="radio" name="push_channel" value="email" className="mt-1" />
+                    <input type="radio" name="push_channel" value="email"
+                      checked={pushChannel === 'email'}
+                      onChange={e => setPushChannel(e.target.value)}
+                      className="mt-1" />
                     <div className="flex-1">
-                      <div className="font-medium text-gray-800">📧 邮件推送</div>
-                      <div className="text-xs text-gray-500 mt-0.5">配置 SMTP 邮箱服务器（QQ邮箱 / Gmail 等）</div>
+                      <div className={`font-medium ${pushChannel === 'email' ? 'text-blue-800' : 'text-gray-800'}`}>📧 邮件推送</div>
+                      <div className={`text-xs mt-0.5 ${pushChannel === 'email' ? 'text-blue-600' : 'text-gray-500'}`}>配置 SMTP 邮箱服务器（QQ邮箱 / Gmail 等）</div>
                     </div>
                   </div>
                 </div>
@@ -435,6 +489,22 @@ export default function Home() {
               <button onClick={generate} disabled={loading}
                 className="flex-1 py-3 bg-blue-600 text-white rounded-xl font-medium hover:bg-blue-700 disabled:opacity-50">
                 生成日报
+              </button>
+              <button onClick={async () => {
+                await fetch(`${API}/api/prefs`, {
+                  method: 'POST',
+                  headers: {'Content-Type': 'application/json'},
+                  body: JSON.stringify({
+                    exam_type: examType,
+                    feishu_webhook: feishuWebhook,
+                    push_channel: pushChannel,
+                  }),
+                })
+                setPushMsg('✅ 设置已保存')
+                setTimeout(() => setPushMsg(''), 2000)
+              }} disabled={loading}
+                className="flex-1 py-3 bg-gray-200 text-gray-700 rounded-xl font-medium hover:bg-gray-300 disabled:opacity-50">
+                💾 保存设置
               </button>
               <button onClick={doPush} disabled={loading}
                 className="flex-1 py-3 bg-green-600 text-white rounded-xl font-medium hover:bg-green-700 disabled:opacity-50">

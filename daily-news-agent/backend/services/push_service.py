@@ -33,7 +33,7 @@ def push_to_pushplus(digest: DailyDigest, token: str) -> bool:
     # 构建内容
     high_freq = [i for i in digest.items if i.exam_tag == "高频考点"]
     policy = [i for i in digest.items if i.exam_tag == "政策解读"]
-    other = [i for i in digest.items if i["exam_tag"] not in ("高频考点", "政策解读")]
+    other = [i for i in digest.items if i.exam_tag not in ("高频考点", "政策解读")]
 
     lines = [f"📅 {digest.date} 每日时政推送\n"]
     lines.append(f"📊 共 {digest.news_count} 条时政 | AI自动整理\n")
@@ -41,17 +41,17 @@ def push_to_pushplus(digest: DailyDigest, token: str) -> bool:
     if high_freq:
         lines.append("🔴 高频考点：")
         for item in high_freq[:5]:
-            lines.append(f"• {item['title']}")
+            lines.append(f"• {item.title}")
 
     if policy:
         lines.append("\n🟡 政策解读：")
         for item in policy[:3]:
-            lines.append(f"• {item['title']}")
+            lines.append(f"• {item.title}")
 
     if other:
         lines.append("\n📌 其他要点：")
         for item in other[:2]:
-            lines.append(f"• {item['title']}")
+            lines.append(f"• {item.title}")
 
     lines.append(f"\n—— AI自动整理 | {datetime.now().strftime('%H:%M')}")
 
@@ -73,8 +73,8 @@ def push_to_pushplus(digest: DailyDigest, token: str) -> bool:
         resp.raise_for_status()
         result = resp.json()
 
-        # PushPlus 返回: {"code": 0, "message": "..."}
-        if result.get("code") == 0:
+        # PushPlus 返回: {"code": 200, "msg": "执行成功", "data": "message_id"}
+        if result.get("code") == 200:
             print("[Push] PushPlus push succeeded")
             return True
         else:
@@ -130,14 +130,14 @@ def push_to_serverchan(digest: DailyDigest, sckey: str) -> bool:
     if high_freq:
         lines.append("🔴 高频考点：")
         for item in high_freq[:3]:
-            lines.append(f"• {item['title']}")
+            lines.append(f"• {item.title}")
         lines.append("")
 
-    other = [i for i in digest.items if i["exam_tag"] != "高频考点"][:2]
+    other = [i for i in digest.items if i.exam_tag != "高频考点"][:2]
     if other:
         lines.append("📌 其他要点：")
         for item in other:
-            lines.append(f"• {item['title']}")
+            lines.append(f"• {item.title}")
 
     lines.append("")
     lines.append(f"共{digest.news_count}条时政 | AI整理 | {datetime.now().strftime('%H:%M')}")
@@ -174,24 +174,51 @@ def push_to_serverchan(digest: DailyDigest, sckey: str) -> bool:
 # ---------------------------------------------------------------
 
 def push_to_feishu(digest: DailyDigest, webhook_url: str) -> bool:
-    """通过飞书 Webhook 推送。"""
+    """通过飞书 Webhook 推送，包含所有新闻标题、摘要和链接。"""
 
     if not webhook_url:
         return False
 
+    # 按考公相关度分组
+    high_freq = [i for i in digest.items if i.exam_tag == "高频考点"]
+    policy = [i for i in digest.items if i.exam_tag == "政策解读"]
+    other = [i for i in digest.items if i.exam_tag not in ("高频考点", "政策解读")]
+
     lines = [
-        f"📅 **{digest.date}** 每日时政",
-        f"共 **{digest.news_count}** 条时政\n",
+        f"📅 **{digest.date}** 每日时政推送",
+        f"共收录 **{digest.news_count}** 条时政 | AI自动筛选整理\n",
+        "=" * 36,
     ]
 
-    high_freq = [i for i in digest.items if i.exam_tag == "高频考点"]
     if high_freq:
-        lines.append("**🔴 高频考点：**")
-        for item in high_freq[:3]:
-            lines.append(f"• {item['title']}")
-        lines.append("")
+        lines.append("\n🔴 **高频考点**（出题概率高，需重点掌握）")
+        for i, item in enumerate(high_freq, 1):
+            lines.append(f"\n{i}. **{item.title}**")
+            if item.summary:
+                lines.append(f"   📝 {item.summary[:80]}{'...' if len(item.summary) > 80 else ''}")
+            if item.url:
+                lines.append(f"   🔗 {item.url}")
 
-    lines.append(f"\n—— AI自动整理 | {datetime.now().strftime('%H:%M')}")
+    if policy:
+        lines.append("\n\n🟡 **政策解读**（重要政策文件）")
+        for i, item in enumerate(policy, 1):
+            lines.append(f"\n{i}. **{item.title}**")
+            if item.summary:
+                lines.append(f"   📝 {item.summary[:80]}{'...' if len(item.summary) > 80 else ''}")
+            if item.url:
+                lines.append(f"   🔗 {item.url}")
+
+    if other:
+        lines.append("\n\n📌 **其他要点**（可作为背景知识）")
+        for i, item in enumerate(other, 1):
+            lines.append(f"\n{i}. **{item.title}**")
+            if item.summary:
+                lines.append(f"   📝 {item.summary[:80]}{'...' if len(item.summary) > 80 else ''}")
+            if item.url:
+                lines.append(f"   🔗 {item.url}")
+
+    lines.append("\n" + "=" * 36)
+    lines.append(f"\n—— AI自动整理 | {datetime.now().strftime('%Y-%m-%d %H:%M')}")
 
     payload = {
         "msg_type": "text",
@@ -224,9 +251,9 @@ def push_to_email(digest: DailyDigest, config: dict) -> bool:
         # Plain text version
         text = f"{digest.date} 每日时政\n{'='*30}\n\n"
         for item in digest.items:
-            text += f"[{item['exam_tag']}] {item['title']}\n"
+            text += f"[{item.exam_tag}] {item.title}\n"
             if item.get("summary"):
-                text += f"  {item['summary']}\n"
+                text += f"  {item.summary}\n"
             text += "\n"
 
         msg.attach(MIMEText(text, "plain", "utf-8"))
@@ -236,15 +263,15 @@ def push_to_email(digest: DailyDigest, config: dict) -> bool:
         html += f"<p>共 <strong>{digest.news_count}</strong> 条</p><hr/>"
 
         for item in digest.items:
-            tag_color = {"高频考点": "#dc2626", "了解背景": "#d97706", "可能出题角度": "#2563eb"}.get(item["exam_tag"], "#6b7280")
+            tag_color = {"高频考点": "#dc2626", "了解背景": "#d97706", "可能出题角度": "#2563eb"}.get(item.exam_tag, "#6b7280")
             html += f"""
             <div style="margin:12px 0;">
                 <span style="background:{tag_color};color:white;padding:2px 8px;border-radius:4px;font-size:12px;">
-                    {item['exam_tag']}
+                    {item.exam_tag}
                 </span>
-                <strong>{item['title']}</strong>
+                <strong>{item.title}</strong>
                 <p style="color:#555;font-size:13px;">{item.get('summary', '')}</p>
-                <p style="color:#888;font-size:12px;">来源：{item['source']}</p>
+                <p style="color:#888;font-size:12px;">来源：{item.source}</p>
             </div>"""
 
         html += f"<hr/><p style='color:#999;font-size:12px;'>AI自动整理 | {datetime.now().strftime('%Y-%m-%d %H:%M')}</p></body></html>"
@@ -267,10 +294,11 @@ def push_to_email(digest: DailyDigest, config: dict) -> bool:
 # 统一推送入口
 # ---------------------------------------------------------------
 
-def push_digest(digest: DailyDigest) -> dict:
-    """根据环境变量配置，推送到对应通道。"""
+def push_digest(digest: DailyDigest, channel: str | None = None, feishu_webhook: str | None = None) -> dict:
+    """根据配置推送到对应通道。可通过参数覆盖默认配置。"""
 
-    channel = os.getenv("PUSH_CHANNEL", "serverchan").lower()
+    # 优先用传入参数，否则读环境变量
+    channel = (channel or os.getenv("PUSH_CHANNEL", "pushplus")).lower()
     results = {}
 
     if channel == "serverchan":
@@ -281,7 +309,7 @@ def push_digest(digest: DailyDigest) -> dict:
             print("[Push] SERVERCHAN_SCKEY not set, skipping")
 
     elif channel == "feishu":
-        webhook = os.getenv("FEISHU_WEBHOOK_URL", "").strip()
+        webhook = (feishu_webhook or os.getenv("FEISHU_WEBHOOK_URL", "")).strip()
         if webhook:
             results["feishu"] = push_to_feishu(digest, webhook)
         else:

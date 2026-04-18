@@ -20,7 +20,7 @@ from .agent.graph import run_daily_digest
 from .models.schemas import DailyDigest, DigestItem, UserPreferences
 from .services.push_service import push_digest, save_digest_to_file
 from .services.stream_digest import sse_response
-
+from .services.prefs_service import load_prefs, save_prefs
 
 app = FastAPI(title="每日时政推送 Agent", version="1.0.0")
 
@@ -34,8 +34,16 @@ app.add_middleware(
 
 HISTORY_FILE = os.getenv("HISTORY_FILE", "/tmp/daily_digest_history.json")
 
-# In-memory user preferences
-current_prefs = UserPreferences()
+# Load persisted prefs from file on startup
+_file_prefs = load_prefs()
+current_prefs = UserPreferences(
+    exam_type=_file_prefs.get("exam_type", "国考"),
+    push_time=_file_prefs.get("push_time", "07:30"),
+    focus_categories=_file_prefs.get("focus_categories", ["时政", "政策", "经济", "国际"]),
+    enabled=_file_prefs.get("enabled", True),
+    feishu_webhook=_file_prefs.get("feishu_webhook", ""),
+    push_channel=_file_prefs.get("push_channel", "pushplus"),
+)
 
 
 # --- Request Models ---
@@ -44,6 +52,8 @@ class PrefsUpdateRequest(BaseModel):
     push_time: Optional[str] = None
     focus_categories: Optional[list[str]] = None
     enabled: Optional[bool] = None
+    feishu_webhook: Optional[str] = None
+    push_channel: Optional[str] = None
 
 
 class DigestResponse(BaseModel):
@@ -141,12 +151,15 @@ def get_digest_by_date(date_str: str):
 # --- Preferences ---
 @app.get("/api/prefs")
 def get_prefs():
+    # Always read feishu_webhook from file (may have been updated)
+    file_prefs = load_prefs()
     return {
         "exam_type": current_prefs.exam_type,
         "push_time": current_prefs.push_time,
         "focus_categories": current_prefs.focus_categories,
         "enabled": current_prefs.enabled,
-        "push_channel": os.getenv("PUSH_CHANNEL", "serverchan"),
+        "push_channel": file_prefs.get("push_channel", "pushplus"),
+        "feishu_webhook": file_prefs.get("feishu_webhook", ""),
     }
 
 
@@ -161,14 +174,42 @@ def update_prefs(req: PrefsUpdateRequest):
         current_prefs.focus_categories = req.focus_categories
     if req.enabled is not None:
         current_prefs.enabled = req.enabled
+    if req.feishu_webhook is not None:
+        current_prefs.feishu_webhook = req.feishu_webhook
+    if req.push_channel is not None:
+        current_prefs.push_channel = req.push_channel
+
+    # Persist to file
+    save_prefs({
+        "exam_type": current_prefs.exam_type,
+        "push_time": current_prefs.push_time,
+        "focus_categories": current_prefs.focus_categories,
+        "enabled": current_prefs.enabled,
+        "feishu_webhook": current_prefs.feishu_webhook,
+        "push_channel": current_prefs.push_channel,
+    })
+
     return {"message": "设置已保存"}
 
 
 
 # --- Push ---
 @app.post("/api/push")
-def trigger_push():
-    """生成日报并推送到配置的通道。"""
+def trigger_push(
+    push_channel: str | None = None,
+    feishu_webhook: str | None = None,
+):
+    """生成日报并推送到指定通道。"""
+
+    # 读取持久化配置（覆盖默认值）
+    file_prefs = load_prefs()
+
+    # channel 优先用参数，次用持久化
+    _channel = push_channel or file_prefs.get("push_channel", "pushplus")
+
+    # 飞书 channel 需要 webhook
+    if _channel == "feishu" and feishu_webhook is None:
+        feishu_webhook = file_prefs.get("feishu_webhook", "")
 
     focus = current_prefs.focus_categories or ["时政", "政策", "经济", "国际"]
 
@@ -184,7 +225,7 @@ def trigger_push():
         hot_topics=result.get("hot_topics", []),
     )
 
-    push_results = push_digest(digest_obj)
+    push_results = push_digest(digest_obj, channel=_channel, feishu_webhook=feishu_webhook)
     save_digest_to_file(digest_obj)
 
     return {

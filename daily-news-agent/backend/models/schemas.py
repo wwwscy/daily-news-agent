@@ -53,6 +53,8 @@ class UserPreferences(BaseModel):
         default_factory=lambda: ["时政", "政策", "经济", "国际"]
     )
     enabled: bool = True
+    feishu_webhook: str = ""
+    push_channel: str = "pushplus"  # pushplus/serverchan/feishu/email
 
 
 class PushHistory(BaseModel):
